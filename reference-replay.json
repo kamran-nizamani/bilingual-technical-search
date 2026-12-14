@@ -1,0 +1,19 @@
+{
+  "dataset_revision": "13ed3bb9b7b4570148026c286bed7490594d944a",
+  "metrics": {
+    "bm25dt_clir.trec": {
+      "max_topic_abs_error_vs_rounded_trec_eval": 4.98613e-05,
+      "project_ndcg_at_20": 0.2373503353,
+      "published_ndcg_at_20": 0.237,
+      "trec_eval_ndcg_at_20": 0.2374
+    },
+    "me5large_clir.trec": {
+      "max_topic_abs_error_vs_rounded_trec_eval": 4.99553e-05,
+      "project_ndcg_at_20": 0.1510372287,
+      "published_ndcg_at_20": 0.151,
+      "trec_eval_ndcg_at_20": 0.151
+    }
+  },
+  "n_topics": 110,
+  "scope": "published full-collection rankings; no new retrieval run"
+}

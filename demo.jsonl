@@ -1,0 +1,5 @@
+{"id":"trace","title":"分布式请求跟踪","text":"使用跟踪标识关联不同服务中的请求。为延迟诊断配置采样。","english":"Distributed request tracing correlates service requests using trace identifiers. Configure sampling for latency diagnosis."}
+{"id":"index","title":"数据库索引设计","text":"倒排索引支持检索。查询优化器选择适当的执行计划。","english":"Database index design. Inverted indexes support document retrieval; the query optimizer chooses an execution plan."}
+{"id":"queue","title":"消息队列重复投递","text":"消费端应确保幂等性，并监控重复交付。","english":"Message queue redelivery. Consumers should ensure idempotency and observe duplicate delivery."}
+{"id":"batch","title":"批量数据加载","text":"以事务方式载入批次并记录处理失败。","english":"Bulk data loading commits batches transactionally and records processing failures."}
+{"id":"gpu","title":"张量内存分析","text":"测量 GPU 张量分配，并区分缓存和实际使用。","english":"Tensor memory profiling. Measure GPU allocations and separate cache from active usage."}
