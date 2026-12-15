@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Bilingual Technical Search</title>
+  <link rel="stylesheet" href="/style.css">
+  <script defer src="/app.js"></script>
+</head>
+<body>
+<header>
+  <div class="shell">
+    <span class="eyebrow">LOCAL SEARCH WORKSPACE</span>
+    <h1>Bilingual Technical Search</h1>
+    <p>Search Chinese technical documents and their supplied English translations. See the terms behind each result and read the source text.</p>
+  </div>
+</header>
+<main class="shell">
+  <form id="search" aria-label="Search corpus">
+    <fieldset>
+      <legend><span>01</span> Choose your corpus</legend>
+      <label for="corpus">UTF-8 JSONL file</label>
+      <input id="corpus" type="file" accept=".jsonl,.ndjson" required aria-describedby="file-help">
+      <p id="file-help">One JSON object per line: <code>id</code>, <code>title</code>, <code>text</code>, optional <code>english</code>. Up to 512 KiB and 2,500 records. The app processes your file on this computer and does not save it.</p>
+      <details><summary>Show file format example</summary>
+        <pre>{"id":"example","title":"缓存","text":"分层缓存","english":"tiered cache"}</pre>
+      </details>
+    </fieldset>
+    <fieldset>
+      <legend><span>02</span> Search</legend>
+      <label for="query">Query</label>
+      <input id="query" maxlength="300" required placeholder="e.g., 缓存 or cache">
+      <div class="options">
+        <div>
+          <label for="mode">Search mode</label>
+          <select id="mode" aria-describedby="mode-help">
+            <option value="hybrid">Hybrid · both indexes</option>
+            <option value="native">Original · title and text</option>
+            <option value="translation">English · supplied translation</option>
+          </select>
+        </div>
+        <div>
+          <label for="limit">Result limit</label>
+          <select id="limit"><option>5</option><option>10</option><option>20</option></select>
+        </div>
+      </div>
+      <p id="mode-help">Hybrid combines the two rankings. English mode does not translate your files.</p>
+      <button type="submit">Search corpus</button>
+    </fieldset>
+  </form>
+  <section aria-labelledby="results-title">
+    <h2 id="results-title">Results</h2>
+    <p id="status" role="status" aria-live="polite" aria-atomic="true">Choose a file and enter a query to begin.</p>
+    <p id="stats" hidden></p>
+    <ol id="results"></ol>
+  </section>
+</main>
+</body>
+</html>

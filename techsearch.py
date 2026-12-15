@@ -35,25 +35,39 @@ class Document:
     text: str
     english: str = ""
 
-def documents(path):
+class CorpusFormatError(ValueError):
+    def __init__(self, source, line, reason, private_detail=None):
+        self.line = line
+        self.reason = reason
+        where = f"{source}:{line}" if line is not None else str(source)
+        super().__init__(f"{where}: {private_detail or reason}")
+
+
+def parse_documents(lines, source):
+    """Validate corpus rows from a UTF-8 text iterator."""
     seen = set()
+    for number, line in enumerate(lines, 1):
+        try:
+            raw = json.loads(line)
+        except (ValueError, RecursionError) as exc:
+            raise CorpusFormatError(source, number, "invalid JSON", str(exc)) from exc
+        if not isinstance(raw, dict) or not {"id", "title", "text"} <= raw.keys() or raw.keys() - {"id", "title", "text", "english"}:
+            raise CorpusFormatError(source, number, "expected id, title, text, and optionally english")
+        if any(not isinstance(v, str) for v in raw.values()) or any(not raw[k].strip() for k in ("id", "title", "text")):
+            raise CorpusFormatError(source, number, "required fields must be nonblank strings")
+        doc = Document(**raw)
+        if doc.id in seen:
+            raise CorpusFormatError(source, number, "duplicate ID", f"duplicate ID {doc.id!r}")
+        seen.add(doc.id)
+        yield doc
+    if not seen:
+        raise CorpusFormatError(source, None, "corpus is empty")
+
+
+def documents(path):
     with Path(path).open(encoding="utf-8") as f:
-        for number, line in enumerate(f, 1):
-            try:
-                raw = json.loads(line)
-                if not isinstance(raw, dict) or not {"id", "title", "text"} <= raw.keys() or raw.keys() - {"id","title","text","english"}:
-                    raise ValueError("expected id, title, text, and optionally english")
-                if any(not isinstance(v, str) for v in raw.values()) or any(not raw[k].strip() for k in ("id", "title", "text")):
-                    raise ValueError("required fields must be nonblank strings")
-                doc = Document(**raw)
-                if doc.id in seen:
-                    raise ValueError(f"duplicate ID {doc.id!r}")
-                seen.add(doc.id)
-            except ValueError as exc:
-                raise ValueError(f"{path}:{number}: {exc}") from exc
-            yield doc
-        if not seen:
-            raise ValueError(f"{path}: corpus is empty")
+        yield from parse_documents(f, path)
+
 
 class BM25:
     def __init__(self, docs, channel):

@@ -1,8 +1,65 @@
 # Chinese–English Technical Search
 
-An offline command-line MVP for searching technical collections in Chinese or English. Index Chinese titles and abstracts with character bigrams, optionally index pretranslated English text in a second BM25 index, and inspect the retrieval terms behind each match. No account, service, API key, model, or installation is needed for the demo. Python 3.11+; verified on Python 3.12.16.
+An offline browser workspace and command-line tool for searching technical collections in Chinese or English. Index Chinese titles and abstracts with character bigrams, optionally index pretranslated English text in a second BM25 index, and inspect the retrieval terms behind each match. No account, service, API key, model, or installation is needed for the app. Python 3.11+; verified on Python 3.12.16.
 
-## Run
+## Browser workspace
+
+From this directory, run `python web_app.py` (Windows: `py web_app.py`),
+then open **http://127.0.0.1:8000/**. If that port is busy, run
+`python web_app.py --port 8001` and use the address shown in the terminal.
+Keep the terminal open while searching; press Ctrl+C when finished.
+There are no runtime packages to install beyond Python 3.11+.
+
+1. Choose your own UTF-8 JSONL file, with one record per line (see schema
+   below). You can also select `demo.jsonl` explicitly.
+2. Enter a query and choose **Original**, **English**, or **Hybrid**.
+3. Inspect each result's matched terms, channel and rank, original text,
+   and supplied English where present.
+
+Example input (one line, UTF-8 without a byte-order mark):
+
+```json
+{"id":"n1","title":"索引结构","text":"倒排索引结构","english":"inverted index structure"}
+```
+
+Search `索引` in Original mode, or `inverted index` in English mode. A
+valid corpus with no lexical matches is not an error. English mode
+explicitly says when no usable English was indexed; Hybrid still checks
+the original index. Invalid rows show a line number when available.
+The same Python engine serves both interfaces. Terms are normalized
+lexical evidence, not source-position highlights or generated translations.
+
+The workspace listens only on loopback. Files travel between your browser
+and the Python process on the same machine; the server rebuilds the
+in-memory indexes for each search and does not log searches, store files,
+or request anything externally. Corpus size is capped at 512 KiB and
+2,500 records; body fields at 12,000 characters, IDs at 200 characters,
+titles at 500, queries at 300, and results at 20. This is not a shared
+server, production-hosted app, automatic translator, or service for very
+large datasets.
+
+### Validation
+
+```sh
+python -m unittest discover -v
+```
+
+These tests include the CLI, original scoring/evaluation tests, and live
+loopback HTTP tests for result evidence, invalid input, mode coverage,
+file limits, and request origin. To run the optional Chromium acceptance
+check in an isolated environment:
+
+```sh
+python -m pip install playwright
+python -m playwright install chromium
+python tests/check_browser.py
+```
+
+Set `CHROMIUM_PATH` to an existing Chromium executable to avoid the browser
+download. The script creates its own corpus, uses the actual file input,
+and checks desktop and 360 px layouts. It does not access remote services.
+
+## Command-line usage
 
 Clone this repository, open a terminal in its directory, then run:
 
@@ -23,7 +80,7 @@ UTF-8 JSONL ──► Native title + text ──► Han bigrams / Latin tokens �
            └──► Optional translated text ─► Same normalization ──► BM25
                                            rank fusion / chosen channel
                                                         │
-                              JSON result, original title, literal term evidence
+                              JSON result, original title, normalized term evidence
 ```
 
 Both indexes are memory-resident and built for each CLI invocation. NFKC normalization + casefold handle common full-width forms; Han bigrams avoid requiring pre-spaced Chinese. Basic Latin technical tokens and a small fixed English stop list are used. BM25 uses `k1=1.2` and `b=0.75`; reciprocal-rank fusion combines the first 50 ranks per channel (more only if you ask for over 50 results), with constant 60. Matches report the actual normalized term or bigram in the indexed channel; these are lexical evidence, not a claim about meaning or translation quality. Equal scores break ties by document ID. No overlap means no result, not proof that no relevant document exists.
@@ -48,7 +105,7 @@ The audit used the same fixed pool of 6,262 unique documents judged for at least
 
 Translation materially increased measured judged-pool nDCG relative to raw English matching. Fusion barely improved nDCG and reduced known recall and judged-position coverage compared with translated-document BM25; this audit does **not** establish it as a clear improvement. I would start with `translation` for English-only queries when reliable translations are already available, and use `native` for Chinese queries. The human Chinese query result is a reference condition, not functionality that turns English into Chinese on demand. All 17 answerable queries returned something in the four settings; this does not measure false accepts. The only no-match validation is the separate synthetic demo.
 
-The pool was constructed from judgments, not a random sample or blind search over the original collection. These numbers are not full-corpus benchmark scores, not directly comparable to the dataset's published nDCG@20, and not evidence of production relevance. This MVP does not include embeddings, machine translation, indexing/extraction PDF workflow, UI, authenticated web deploy, or scalability guarantees. Next evaluation: a predetermined held-out topic sample over the entire corpus, shared tokenization against a multilingual embedding/reranker baseline, and manually judged unknowns for abstention.
+The pool was constructed from judgments, not a random sample or blind search over the original collection. These numbers are not full-corpus benchmark scores, not directly comparable to the dataset's published nDCG@20, and not evidence of production relevance. This MVP does not include embeddings, machine translation, indexing/extraction PDF workflow, authenticated web deploy, or scalability guarantees. Next evaluation: a predetermined held-out topic sample over the entire corpus, shared tokenization against a multilingual embedding/reranker baseline, and manually judged unknowns for abstention.
 
 ## Reference scorer validation (separate from the pooled audit)
 
