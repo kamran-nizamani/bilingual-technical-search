@@ -25,7 +25,9 @@ Example input (one line, UTF-8 without a byte-order mark):
 Search `索引` in Original mode, or `inverted index` in English mode. A
 valid corpus with no lexical matches is not an error. English mode
 explicitly says when no usable English was indexed; Hybrid still checks
-the original index. Invalid rows show a line number when available.
+the original index. Invalid rows show a line number when available. The browser
+and CLI both reject rows with repeated field names or invalid Unicode escapes;
+the parser does not silently choose one of two conflicting values.
 The same Python engine serves both interfaces. Terms are normalized
 lexical evidence, not source-position highlights or generated translations.
 

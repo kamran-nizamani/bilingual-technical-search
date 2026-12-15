@@ -43,18 +43,38 @@ class CorpusFormatError(ValueError):
         super().__init__(f"{where}: {private_detail or reason}")
 
 
+class DuplicateFieldError(ValueError):
+    """An object repeats a field name, even if escaped differently."""
+
+
+def unique_fields(pairs):
+    result = {}
+    for name, value in pairs:
+        if name in result:
+            raise DuplicateFieldError()
+        result[name] = value
+    return result
+
+
 def parse_documents(lines, source):
     """Validate corpus rows from a UTF-8 text iterator."""
     seen = set()
     for number, line in enumerate(lines, 1):
         try:
-            raw = json.loads(line)
+            raw = json.loads(line, object_pairs_hook=unique_fields)
+        except DuplicateFieldError as exc:
+            raise CorpusFormatError(source, number, "duplicate field name") from exc
         except (ValueError, RecursionError) as exc:
             raise CorpusFormatError(source, number, "invalid JSON", str(exc)) from exc
         if not isinstance(raw, dict) or not {"id", "title", "text"} <= raw.keys() or raw.keys() - {"id", "title", "text", "english"}:
             raise CorpusFormatError(source, number, "expected id, title, text, and optionally english")
         if any(not isinstance(v, str) for v in raw.values()) or any(not raw[k].strip() for k in ("id", "title", "text")):
             raise CorpusFormatError(source, number, "required fields must be nonblank strings")
+        try:
+            for value in raw.values():
+                value.encode("utf-8")
+        except UnicodeEncodeError as exc:
+            raise CorpusFormatError(source, number, "A field contains invalid Unicode.") from exc
         doc = Document(**raw)
         if doc.id in seen:
             raise CorpusFormatError(source, number, "duplicate ID", f"duplicate ID {doc.id!r}")

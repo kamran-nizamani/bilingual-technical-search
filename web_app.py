@@ -49,10 +49,6 @@ def search(payload):
                 value = getattr(doc, field)
                 if len(value) > maximum:
                     return 413, response("invalid_corpus", f"{field} is longer than {maximum} characters.", line=line)
-                try:
-                    value.encode("utf-8")
-                except UnicodeEncodeError:
-                    return 400, response("invalid_corpus", "A field contains invalid Unicode.", line=line)
             docs.append(doc)
     except CorpusFormatError as exc:
         return 400, response("invalid_corpus", exc.reason, line=exc.line)

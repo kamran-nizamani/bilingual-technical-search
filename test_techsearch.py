@@ -50,6 +50,29 @@ class SearchTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "nonblank"):
                 list(documents(loc))
 
+    def test_cli_invalid_rows_are_rejected_before_indexing(self):
+        good = '{"id":"ok","title":"lattice","text":"valid \\ud83d\\ude03"}'
+        cases = (
+            ('{"id":"bad","title":"first","title":"lattice","text":"routing"}',
+             "duplicate field name"),
+            ('{"id":"bad","title":"lattice","text":"invalid \\ud800"}',
+             "invalid Unicode"),
+        )
+        with tempfile.TemporaryDirectory() as d:
+            loc = Path(d) / "corpus.jsonl"
+            for row, message in cases:
+                with self.subTest(message=message):
+                    loc.write_text(good + "\n" + row + "\n", encoding="utf-8")
+                    result = subprocess.run(
+                        [sys.executable, str(HERE / "techsearch.py"), str(loc), "lattice"],
+                        capture_output=True, text=True, encoding="utf-8",
+                    )
+                    self.assertEqual((result.returncode, result.stdout), (2, ""))
+                    self.assertIn("corpus.jsonl:2:", result.stderr)
+                    self.assertIn(message, result.stderr)
+            loc.write_text(good + "\n", encoding="utf-8")
+            self.assertEqual(len(list(documents(loc))), 1)
+
     def run_cli(self, *args):
         return subprocess.run([sys.executable, str(HERE / "techsearch.py"), str(HERE / "demo.jsonl"), *args],
                               capture_output=True, text=True, encoding="utf-8")

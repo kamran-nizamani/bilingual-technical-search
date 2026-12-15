@@ -93,6 +93,15 @@ class BrowserAPI(unittest.TestCase):
         code, _, data = self.request("POST", "/search", b'\xff')
         self.assertEqual((code, data["status"]), (400, "invalid_request"))
 
+    def test_duplicate_members_are_rejected_and_valid_pairs_survive(self):
+        duplicate = '{"id":"wrong","id":"accepted","title":"router","text":"route"}'
+        code, _, data = self.post(jsonl(X) + "\n" + duplicate, "router")
+        self.assertEqual((code, data["status"], data["line"], data["detail"]),
+                         (400, "invalid_corpus", 2, "duplicate field name"))
+        good = '{"id":"paired","title":"router","text":"route \\ud83d\\ude03"}'
+        code, _, data = self.post(good, "router", "native")
+        self.assertEqual((code, data["results"][0]["text"]), (200, "route 😃"))
+
     def test_request_limits(self):
         self.assertEqual(self.post("a" * (CORPUS_BYTES + 1), "a")[0], 413)
         self.assertEqual(self.post(jsonl(dict(X, text="a" * 12001)), "a")[0], 413)
