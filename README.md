@@ -66,7 +66,7 @@ replace the 17-topic judged-pool audit above and the metrics are not comparable.
 | Document translation + BM25 | .237 | .2374 | .2373503353 |
 | Multilingual E5 Large Instruct | .151 | .1510 | .1510372287 |
 
-All 220 topic-level comparisons agree to the four-decimal precision emitted by
+The replay rejects non-finite or out-of-range reference scores (including the aggregate) before checking the tolerance. All 220 topic-level comparisons agree to the four-decimal precision emitted by
 `trec_eval`. See `reference-replay.json` for measured differences. No ranker
 or model weights were added.
 
