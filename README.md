@@ -54,7 +54,7 @@ The pool was constructed from judgments, not a random sample or blind search ove
 
 The project's graded nDCG calculation uses the benchmark's already-assigned
 gains (0, 1, 3) directly. A regression test checks that ranking gains [1, 3]
-at cutoff 2 yields 0.79670758, which would change if the gains were exponentiated.
+at cutoff 2 yields 0.79670758, which would change if the gains were exponentiated. The scorer rejects duplicate ranked document IDs (including beyond the cutoff), unsupported gains, and nonpositive cutoffs rather than reporting inflated metrics. Direct calls to `measurements` label metrics with the requested cutoff; the pooled audit continues to use 10.
 
 To test the same implementation against NIST's reference scorer, replay two
 published NeuCLIRTech CLIR ranking files. This scores the authors' rankings
@@ -66,7 +66,7 @@ replace the 17-topic judged-pool audit above and the metrics are not comparable.
 | Document translation + BM25 | .237 | .2374 | .2373503353 |
 | Multilingual E5 Large Instruct | .151 | .1510 | .1510372287 |
 
-All 220 topic-level comparisons agree to the four-decimal precision emitted by
+The replay rejects non-finite or out-of-range reference scores (including the aggregate) before checking the tolerance. All 220 topic-level comparisons agree to the four-decimal precision emitted by
 `trec_eval`. See `reference-replay.json` for measured differences. No ranker
 or model weights were added.
 

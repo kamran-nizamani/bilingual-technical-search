@@ -74,7 +74,15 @@ def replay(folder, executable):
             if family == "ndcg_cut_20":
                 if topic in oracle:
                     raise ValueError(f"{name}: duplicate reference result")
-                oracle[topic] = float(value)
+                try:
+                    score = float(value)
+                except ValueError as exc:
+                    raise ValueError(f"{name}: invalid reference score for {topic}") from exc
+                # NaN bypasses the later tolerance checks, and an out-of-range
+                # value close to a boundary could otherwise pass the tolerance.
+                if not math.isfinite(score) or not 0.0 <= score <= 1.0:
+                    raise ValueError(f"{name}: invalid reference score for {topic}")
+                oracle[topic] = score
         if set(oracle) != set(labels) | {"all"}:
             raise ValueError(f"{name}: incomplete reference score set")
         per_topic = {topic: ndcg_at_k(ranking[topic], gains, 20)
@@ -99,4 +107,4 @@ if __name__ == "__main__":
     parser.add_argument("inputs", type=Path)
     parser.add_argument("--trec-eval", type=Path, required=True)
     args = parser.parse_args()
-    print(json.dumps(replay(args.inputs, args.trec_eval.resolve()), indent=2, sort_keys=True))
+    print(json.dumps(replay(args.inputs, args.trec_eval.resolve()), indent=2, sort_keys=True, allow_nan=False))
