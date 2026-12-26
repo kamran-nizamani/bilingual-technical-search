@@ -50,6 +50,31 @@ class SearchTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "nonblank"):
                 list(documents(loc))
 
+    def test_cli_rejects_duplicate_json_fields_in_corpus(self):
+        # A later key must not silently overwrite an earlier source/translation.
+        conflicts = (
+            '{"id":"first","id":"second","title":"t","text":"term"}',
+            '{"id":"x","title":"t","text":"first","text":"term"}',
+            '{"id":"x","title":"t","text":"v","english":"first","english":"term"}',
+        )
+        for raw in conflicts:
+            with self.subTest(raw=raw), tempfile.TemporaryDirectory() as d:
+                loc = Path(d) / "x.jsonl"
+                loc.write_text(raw + "\n", encoding="utf-8")
+                run = subprocess.run(
+                    [sys.executable, str(HERE / "techsearch.py"), str(loc), "term"],
+                    capture_output=True, text=True, encoding="utf-8", timeout=5)
+                self.assertEqual(run.returncode, 2, run.stdout + run.stderr)
+                self.assertEqual(run.stdout, "")
+                self.assertIn("duplicate JSON field", run.stderr)
+                self.assertIn("x.jsonl:1", run.stderr)
+
+    def test_engine_rejects_duplicate_document_ids_in_direct_api(self):
+        with self.assertRaisesRegex(ValueError, "duplicate ID"):
+            Engine(Document("same", title, "term") for title in ("first", "second"))
+        engine = Engine([Document("a", "first", "term"), Document("b", "second", "term")])
+        self.assertEqual({d["id"] for d in engine.search("term")}, {"a", "b"})
+
     def run_cli(self, *args):
         return subprocess.run([sys.executable, str(HERE / "techsearch.py"), str(HERE / "demo.jsonl"), *args],
                               capture_output=True, text=True, encoding="utf-8")

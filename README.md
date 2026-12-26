@@ -14,7 +14,7 @@ Clone this repository, open a terminal in its directory, then run:
 
 The first query returns **queue**; the second **index**; the third **gpu**, with evidence from both channels; the fourth returns **no_lexical_match**. If your terminal cannot display Chinese, select UTF-8 (on Windows, PowerShell: `$env:PYTHONUTF8 = "1"` before starting Python). Exit 2 means invalid input or corpus; no match is valid and exits 0.
 
-Use one UTF-8 JSON object per line. Required keys are unique nonblank string `id`, `title`, and `text`; optional `english` holds a pretranslated title and abstract. A corpus can contain untranslated documents, which remain searchable in the native channel. The app does not translate input or call a model. Use original-language terms with `native`, English with `translation` when available, or mixed-language terms with `hybrid`. The local demo corpus is authored for this package and is not used in the real-data audit.
+Use one UTF-8 JSON object per line. Required keys are unique nonblank string `id`, `title`, and `text`; optional `english` holds a pretranslated title and abstract. Duplicate JSON field names or duplicate document IDs are rejected instead of silently replacing earlier content. The direct `Engine` constructor also rejects duplicate IDs. A corpus can contain untranslated documents, which remain searchable in the native channel. The app does not translate input or call a model. Use original-language terms with `native`, English with `translation` when available, or mixed-language terms with `hybrid`. The local demo corpus is authored for this package and is not used in the real-data audit.
 
 ## Design
 

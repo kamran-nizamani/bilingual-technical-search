@@ -35,12 +35,21 @@ class Document:
     text: str
     english: str = ""
 
+def unique_fields(pairs):
+    result = {}
+    for key, value in pairs:
+        if key in result:
+            raise ValueError(f"duplicate JSON field {key!r}")
+        result[key] = value
+    return result
+
+
 def documents(path):
     seen = set()
     with Path(path).open(encoding="utf-8") as f:
         for number, line in enumerate(f, 1):
             try:
-                raw = json.loads(line)
+                raw = json.loads(line, object_pairs_hook=unique_fields)
                 if not isinstance(raw, dict) or not {"id", "title", "text"} <= raw.keys() or raw.keys() - {"id","title","text","english"}:
                     raise ValueError("expected id, title, text, and optionally english")
                 if any(not isinstance(v, str) for v in raw.values()) or any(not raw[k].strip() for k in ("id", "title", "text")):
@@ -85,7 +94,11 @@ class BM25:
 
 class Engine:
     def __init__(self, docs):
-        self.docs = {d.id: d for d in docs}
+        self.docs = {}
+        for doc in docs:
+            if doc.id in self.docs:
+                raise ValueError(f"duplicate ID {doc.id!r}")
+            self.docs[doc.id] = doc
         self.native = BM25(self.docs.values(), "native")
         self.translation = BM25(self.docs.values(), "translation")
 
