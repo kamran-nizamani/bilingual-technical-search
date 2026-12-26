@@ -38,7 +38,13 @@ def main():
                         out.write(chunk)
                 if checksum.hexdigest() != expected:
                     raise ValueError(f"unexpected checksum for {filename}")
-                temp.replace(path)
+                # The target may have appeared since the initial check.
+                # Publish atomically without replacing any existing entry;
+                # the temp file is in the same directory and cleaned below.
+                try:
+                    path.hardlink_to(temp)
+                except FileExistsError as exc:
+                    raise ValueError(f"{path} already exists; preserved existing file") from exc
                 print(f"downloaded and verified {filename}")
             finally:
                 if temp is not None:
