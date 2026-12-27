@@ -28,6 +28,16 @@ UTF-8 JSONL ──► Native title + text ──► Han bigrams / Latin tokens �
 
 Both indexes are memory-resident and built for each CLI invocation. NFKC normalization + casefold handle common full-width forms; Han bigrams avoid requiring pre-spaced Chinese. Basic Latin technical tokens and a small fixed English stop list are used. BM25 uses `k1=1.2` and `b=0.75`; reciprocal-rank fusion combines the first 50 ranks per channel (more only if you ask for over 50 results), with constant 60. Matches report the actual normalized term or bigram in the indexed channel; these are lexical evidence, not a claim about meaning or translation quality. Equal scores break ties by document ID. No overlap means no result, not proof that no relevant document exists.
 
+## Symbol-aware technical terms (opt-in)
+
+Use `--tokenizer technical` when a collection distinguishes C, C++, C#, and F#. The legacy tokenizer conflates C++ and C# into C (and F# into F). The opt-in lexer preserves these symbol-bearing language names, including normalized full-width forms, in both indexes and query evidence. Attached numeric versions such as C++17 emit both the exact version and C++ (not a bare 17), so an unversioned search can still find versioned documents. A version query may also retrieve general language records; this is lexical ranking, not exact version filtering. Other tokenization rules, including Han bigrams, stay unchanged.
+
+For example, on a corpus that contains those language names:
+
+    python techsearch.py corpus.jsonl "C#" --mode hybrid --tokenizer technical
+
+The output records the selected tokenizer. Default `legacy` preserves the original tokenization and the published 17-topic audit protocol. The new profile has synthetic regression coverage only; no benchmark scores were recomputed and no retrieval-quality improvement on external data is claimed.
+
 ## Reproduce the public-data audit
 
 These commands are optional. The first requires internet and around 235 MB of free space; the second reads the data locally.
