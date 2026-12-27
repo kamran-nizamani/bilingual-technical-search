@@ -11,16 +11,30 @@ import unicodedata
 
 _HAN = r"\u3400-\u4dbf\u4e00-\u9fff\U00020000-\U0002fa1f"
 _PART = re.compile(rf"[{_HAN}]+|[a-z0-9]+(?:[._+-][a-z0-9]+)*")
+# Opt-in exact language symbols. Keep the historical benchmark lexer unchanged.
+_TECH_PART = re.compile(rf"[{_HAN}]+|(?P<language>(?<![a-z0-9_])(?:c\+\+|[cf]#)[0-9]*(?![a-z0-9_+#]))|[a-z0-9]+(?:[._+-][a-z0-9]+)*")
+_LANGUAGE_BASE = re.compile(r"c\+\+|[cf]#")
+TOKENIZERS = ("legacy", "technical")
 _HAN_START = re.compile(rf"^[{_HAN}]")
 _STOP = frozenset("a an and are as at be by for from how i in is it of on or that the to was what when where which with".split())
 
 def normalized(s):
     return unicodedata.normalize("NFKC", s).casefold()
 
-def tokens(s):
-    for m in _PART.finditer(normalized(s)):
+def tokens(s, tokenizer="legacy"):
+    if tokenizer not in TOKENIZERS:
+        raise ValueError("invalid tokenizer")
+    pattern = _TECH_PART if tokenizer == "technical" else _PART
+    for m in pattern.finditer(normalized(s)):
         t = m.group()
-        if _HAN_START.match(t):
+        if tokenizer == "technical" and m.group("language"):
+            yield t
+            # A version spelling is searchable both by its exact literal and
+            # by the language. Do not emit a bare numeric version as evidence.
+            base = _LANGUAGE_BASE.match(t).group()
+            if base != t:
+                yield base
+        elif _HAN_START.match(t):
             if len(t) == 1:
                 yield t
             else:
@@ -65,12 +79,15 @@ def documents(path):
             raise ValueError(f"{path}: corpus is empty")
 
 class BM25:
-    def __init__(self, docs, channel):
+    def __init__(self, docs, channel, tokenizer="legacy"):
+        if tokenizer not in TOKENIZERS:
+            raise ValueError("invalid tokenizer")
+        self.tokenizer = tokenizer
         self.postings = defaultdict(dict)
         self.lengths = {}
         for d in docs:
             text = d.title + " " + d.text if channel == "native" else d.english
-            counts = Counter(tokens(text))
+            counts = Counter(tokens(text, self.tokenizer))
             if counts:
                 self.lengths[d.id] = sum(counts.values())
                 for token, tf in counts.items():
@@ -81,7 +98,7 @@ class BM25:
     def rank(self, query, top):
         scores = defaultdict(float)
         hits = defaultdict(list)
-        for token in sorted(set(tokens(query))):
+        for token in sorted(set(tokens(query, self.tokenizer))):
             postings = self.postings.get(token)
             if not postings:
                 continue
@@ -93,14 +110,16 @@ class BM25:
         return [(i, scores[i], hits[i]) for i in sorted(scores, key=lambda i: (-scores[i], i))[:top]]
 
 class Engine:
-    def __init__(self, docs):
+    def __init__(self, docs, tokenizer="legacy"):
+        if tokenizer not in TOKENIZERS:
+            raise ValueError("invalid tokenizer")
         self.docs = {}
         for doc in docs:
             if doc.id in self.docs:
                 raise ValueError(f"duplicate ID {doc.id!r}")
             self.docs[doc.id] = doc
-        self.native = BM25(self.docs.values(), "native")
-        self.translation = BM25(self.docs.values(), "translation")
+        self.native = BM25(self.docs.values(), "native", tokenizer)
+        self.translation = BM25(self.docs.values(), "translation", tokenizer)
 
     def search(self, query, mode="hybrid", k=5):
         if mode not in MODES or not 1 <= k <= 100:
@@ -125,16 +144,17 @@ def main(argv=None):
     p.add_argument("corpus", help="UTF-8 JSONL containing id, title, text, and optional english")
     p.add_argument("query")
     p.add_argument("--mode", choices=MODES, default="hybrid")
+    p.add_argument("--tokenizer", choices=TOKENIZERS, default="legacy", help="technical preserves C++, C# and F# terms; legacy reproduces published audit")
     p.add_argument("-k", type=int, default=5)
     args = p.parse_args(argv)
     if not args.query.strip():
         p.error("query must be nonblank")
     try:
-        engine = Engine(documents(args.corpus))
+        engine = Engine(documents(args.corpus), tokenizer=args.tokenizer)
         if args.mode == "translation" and not engine.translation.n:
             raise ValueError("no usable English translations in corpus")
         results = engine.search(args.query, args.mode, args.k)
-        print(json.dumps({"query": args.query, "mode": args.mode,
+        print(json.dumps({"query": args.query, "mode": args.mode, "tokenizer": args.tokenizer,
                           "status": "ok" if results else "no_lexical_match",
                           "results": results}, indent=2, ensure_ascii=False))
         return 0
