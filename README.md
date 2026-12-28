@@ -30,7 +30,7 @@ Both indexes are memory-resident and built for each CLI invocation. NFKC normali
 
 ## Symbol-aware technical terms (opt-in)
 
-Use `--tokenizer technical` when a collection distinguishes C, C++, C#, and F#. The legacy tokenizer conflates C++ and C# into C (and F# into F). The opt-in lexer preserves these symbol-bearing language names, including normalized full-width forms, in both indexes and query evidence. Attached numeric versions such as C++17 emit both the exact version and C++ (not a bare 17), so an unversioned search can still find versioned documents. A version query may also retrieve general language records; this is lexical ranking, not exact version filtering. Other tokenization rules, including Han bigrams, stay unchanged.
+Use `--tokenizer technical` when a collection distinguishes C, C++, C#, and F#. The legacy tokenizer conflates C++ and C# into C (and F# into F). The opt-in lexer preserves these symbol-bearing language names, including normalized full-width forms, in both indexes and query evidence. A preceding compound separated by a hyphen, dot or plus (such as `modern-C++` or `interop.C#`) does not consume the language symbol; embedded identifier fragments such as `foo_c++` and longer names such as `C++ish` are not treated as exact language terms. Attached numeric versions such as C++17 emit both the exact version and C++ (not a bare 17), so an unversioned search can still find versioned documents. A version query may also retrieve general language records; this is lexical ranking, not exact version filtering. Other tokenization rules, including Han bigrams, stay unchanged.
 
 For example, on a corpus that contains those language names:
 
