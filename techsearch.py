@@ -12,7 +12,14 @@ import unicodedata
 _HAN = r"\u3400-\u4dbf\u4e00-\u9fff\U00020000-\U0002fa1f"
 _PART = re.compile(rf"[{_HAN}]+|[a-z0-9]+(?:[._+-][a-z0-9]+)*")
 # Opt-in exact language symbols. Keep the historical benchmark lexer unchanged.
-_TECH_PART = re.compile(rf"[{_HAN}]+|(?P<language>(?<![a-z0-9_])(?:c\+\+|[cf]#)[0-9]*(?![a-z0-9_+#]))|[a-z0-9]+(?:[._+-][a-z0-9]+)*")
+_LANGUAGE_LITERAL = r"(?:c\+\+|[cf]#)[0-9]*(?![a-z0-9_+#])"
+# Do not let a preceding compound absorb the first letter of a protected
+# language token (e.g. modern-C++, interop.C#). The same boundary rules
+# still exclude embedded identifiers such as foo_c++ and C++ish.
+_TECH_PART = re.compile(
+    rf"[{_HAN}]+|(?P<language>(?<![a-z0-9_]){_LANGUAGE_LITERAL})"
+    rf"|[a-z0-9]+(?:(?![.+-]{_LANGUAGE_LITERAL})[._+-][a-z0-9]+)*"
+)
 _LANGUAGE_BASE = re.compile(r"c\+\+|[cf]#")
 TOKENIZERS = ("legacy", "technical")
 _HAN_START = re.compile(rf"^[{_HAN}]")
