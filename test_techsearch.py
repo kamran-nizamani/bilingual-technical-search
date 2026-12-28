@@ -69,6 +69,45 @@ class SearchTests(unittest.TestCase):
                 self.assertIn("duplicate JSON field", run.stderr)
                 self.assertIn("x.jsonl:1", run.stderr)
 
+    def test_cli_rejects_unpaired_surrogates_before_search(self):
+        # JSON may be UTF-8 on disk but escaped strings can decode to invalid
+        # Unicode. Validate every field, even when a query would not return it.
+        for field in ("id", "title", "text", "english"):
+            for bad in ("\ud800", "\udfff"):
+                for query in ("term", "absent"):
+                    with self.subTest(field=field, bad=repr(bad), query=query), tempfile.TemporaryDirectory() as d:
+                        loc = Path(d) / "x.jsonl"
+                        valid = {"id": "good", "title": "title", "text": "term"}
+                        invalid = {"id": "bad", "title": "title", "text": "term", "english": "term"}
+                        invalid[field] += bad
+                        loc.write_text(json.dumps(valid) + "\n" + json.dumps(invalid) + "\n", encoding="utf-8")
+                        run = subprocess.run(
+                            [sys.executable, str(HERE / "techsearch.py"), str(loc), query],
+                            capture_output=True, text=True, encoding="utf-8", timeout=5)
+                        self.assertEqual(run.returncode, 2, run.stdout + run.stderr)
+                        self.assertEqual(run.stdout, "")
+                        self.assertIn("x.jsonl:2", run.stderr)
+                        self.assertIn(field, run.stderr)
+                        self.assertIn("invalid Unicode", run.stderr)
+                        self.assertNotIn("Traceback", run.stderr)
+
+    def test_cli_accepts_supplementary_characters_escaped_or_literal(self):
+        row = {"id": "id😀", "title": "𠀀资料😀", "text": "term𠀀",
+               "english": "term😀"}
+        for escape in (True, False):
+            with self.subTest(escape=escape), tempfile.TemporaryDirectory() as d:
+                loc = Path(d) / "x.jsonl"
+                loc.write_text(json.dumps(row, ensure_ascii=escape) + "\n", encoding="utf-8")
+                self.assertEqual(list(documents(loc)), [Document(**row)])
+                run = subprocess.run(
+                    [sys.executable, str(HERE / "techsearch.py"), str(loc), "𠀀", "--mode", "native"],
+                    capture_output=True, text=True, encoding="utf-8", timeout=5)
+                self.assertEqual(run.returncode, 0, run.stderr)
+                result = json.loads(run.stdout)["results"][0]
+                self.assertEqual(result["id"], row["id"])
+                self.assertEqual(result["title"], row["title"])
+                self.assertIn("𠀀", result["evidence"]["native"]["matches"])
+
     def test_engine_rejects_duplicate_document_ids_in_direct_api(self):
         with self.assertRaisesRegex(ValueError, "duplicate ID"):
             Engine(Document("same", title, "term") for title in ("first", "second"))
