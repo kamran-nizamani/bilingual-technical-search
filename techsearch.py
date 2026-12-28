@@ -75,6 +75,11 @@ def documents(path):
                     raise ValueError("expected id, title, text, and optionally english")
                 if any(not isinstance(v, str) for v in raw.values()) or any(not raw[k].strip() for k in ("id", "title", "text")):
                     raise ValueError("required fields must be nonblank strings")
+                for field, value in raw.items():
+                    try:
+                        value.encode("utf-8", errors="strict")
+                    except UnicodeEncodeError as exc:
+                        raise ValueError(f"invalid Unicode in {field}: unpaired surrogate") from exc
                 doc = Document(**raw)
                 if doc.id in seen:
                     raise ValueError(f"duplicate ID {doc.id!r}")
