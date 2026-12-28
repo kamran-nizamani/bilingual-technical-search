@@ -26,6 +26,42 @@ class SymbolTokenizerTests(unittest.TestCase):
                          list(tokens("PostgreSQL v1.2 数据库")))
         self.assertEqual(list(tokens("abc# C++ish", tokenizer="technical")), ["abc", "c", "ish"])
 
+    def test_symbol_names_survive_punctuation_joined_prefixes(self):
+        cases = {
+            "modern-C++": ["modern", "c++"],
+            "GPU-C++17": ["gpu", "c++17", "c++"],
+            "interop.C#": ["interop", "c#"],
+            "python+F#": ["python", "f#"],
+            "GPU-Ｃ＋＋１７": ["gpu", "c++17", "c++"],
+        }
+        for query, expected in cases.items():
+            with self.subTest(query=query):
+                self.assertEqual(list(tokens(query, "technical")), expected)
+        # Keep ordinary compounds and identifiers, and do not match language
+        # prefixes embedded inside longer alphanumeric names.
+        for query in ("foo_c++", "non-C++ish", "python+foo", "gpu-v1.2"):
+            self.assertEqual(list(tokens(query, "technical")), list(tokens(query)))
+
+    def test_punctuation_joined_document_and_query_keep_language_evidence(self):
+        docs = [
+            Document("cpp", "Modern-C++", "guide", "GPU-C++17 guide"),
+            Document("c", "Modern-C", "guide", "GPU-C guide"),
+            Document("cs", "Interop.C#", "guide", "interop.C# guide"),
+            Document("fs", "Python+F#", "guide", "python+F# guide"),
+        ]
+        engine = Engine(docs, tokenizer="technical")
+        for mode in ("native", "translation", "hybrid"):
+            with self.subTest(mode=mode):
+                for query, expected, match in (("C++", "cpp", "c++"), ("C#", "cs", "c#"), ("F#", "fs", "f#")):
+                    results = engine.search(query, mode)
+                    self.assertEqual([r["id"] for r in results], [expected])
+                    for info in results[0]["evidence"].values():
+                        self.assertIn(match, info["matches"])
+        # The matching evidence is retained for a compound query as well.
+        result = engine.search("modern-C++", "native")
+        self.assertEqual(result[0]["id"], "cpp")
+        self.assertIn("c++", result[0]["evidence"]["native"]["matches"])
+
     def test_symbol_names_do_not_collapse_in_either_index(self):
         engine = Engine(FIXTURES, tokenizer="technical")
         for mode in ("native", "translation", "hybrid"):
