@@ -81,6 +81,54 @@ class SymbolTokenizerTests(unittest.TestCase):
         self.assertEqual(set(result[0]["evidence"]["native"]["matches"]), {"c++", "c++17"})
         self.assertEqual({r["id"] for r in result}, {"version", "cpp"})
 
+    def test_technical_han_ranges_keep_assigned_ideographs_and_exclude_gaps(self):
+        # Unicode 17 Unified_Ideograph includes supplementary extensions G–J
+        # and selected compatibility ideographs that NFKC leaves unchanged.
+        for term in ("\U00030000\U00030001", "\U00031350\U00031351", "\U000323b0\U000323b1",
+                     "\ufa0e\ufa0f", "\U00033479"):
+            with self.subTest(term=term):
+                self.assertEqual(list(tokens(term, "technical")), [term])
+                self.assertEqual(list(tokens(term, "legacy")), [])
+        mixed = "数\U00030000据"
+        with self.subTest(term=mixed):
+            self.assertEqual(list(tokens(mixed, "technical")), ["数\U00030000", "\U00030000据"])
+        # An unassigned gap must separate runs, not manufacture search evidence.
+        for gap in ("\U0002a6e0", "\U0003134b", "\U0003347a"):
+            with self.subTest(gap=gap):
+                self.assertEqual(list(tokens(gap, "technical")), [])
+        self.assertEqual(list(tokens("数\U0003134b据", "technical")), ["数", "据"])
+        self.assertEqual(list(tokens("数据库 GPU C++17", "technical")),
+                         ["数据", "据库", "gpu", "c++17", "c++"])
+
+    def test_cli_modern_han_evidence_in_both_channels(self):
+        phrase = "\U00030000\U00031350"
+        fixtures = [
+            Document("rare", "资料", phrase, phrase),
+            Document("control", "普通资料", "test", "ordinary translation"),
+        ]
+        with tempfile.TemporaryDirectory() as directory:
+            corpus = Path(directory) / "corpus.jsonl"
+            corpus.write_text("".join(json.dumps(d.__dict__, ensure_ascii=False) + "\n" for d in fixtures),
+                              encoding="utf-8")
+            for mode in ("native", "translation", "hybrid"):
+                for tokenizer in ("legacy", "technical"):
+                    with self.subTest(mode=mode, tokenizer=tokenizer):
+                        run = subprocess.run([sys.executable, str(HERE / "techsearch.py"), str(corpus),
+                                              phrase, "--mode", mode, "--tokenizer", tokenizer],
+                                             capture_output=True, text=True, encoding="utf-8", timeout=5)
+                        self.assertEqual(run.returncode, 0, run.stderr)
+                        result = json.loads(run.stdout)
+                        if tokenizer == "legacy":
+                            self.assertEqual(result["status"], "no_lexical_match")
+                            self.assertEqual(result["results"], [])
+                        else:
+                            self.assertEqual(result["status"], "ok")
+                            self.assertEqual([row["id"] for row in result["results"]], ["rare"])
+                            for evidence in result["results"][0]["evidence"].values():
+                                self.assertEqual(evidence["matches"], [phrase])
+                            if mode == "hybrid":
+                                self.assertEqual(set(result["results"][0]["evidence"]), {"native", "translation"})
+
     def test_legacy_default_preserves_existing_index_contract(self):
         engine = Engine(FIXTURES)
         self.assertEqual(list(tokens("C++ C# F#")), ["c", "c", "f"])
