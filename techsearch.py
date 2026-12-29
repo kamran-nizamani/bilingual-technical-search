@@ -11,13 +11,25 @@ import unicodedata
 
 _HAN = r"\u3400-\u4dbf\u4e00-\u9fff\U00020000-\U0002fa1f"
 _PART = re.compile(rf"[{_HAN}]+|[a-z0-9]+(?:[._+-][a-z0-9]+)*")
+# Technical profile uses Unicode 17.0 Unified_Ideograph code-point ranges.
+# https://www.unicode.org/Public/17.0.0/ucd/PropList.txt
+# The legacy benchmark regex above is deliberately unchanged. Explicit
+# ranges avoid relying on the Unicode database version bundled with Python
+# for membership (normalization still uses the runtime's Unicode data).
+_TECH_HAN = (
+    r"\u3400-\u4dbf\u4e00-\u9fff\ufa0e-\ufa0f\ufa11\ufa13-\ufa14"
+    r"\ufa1f\ufa21\ufa23-\ufa24\ufa27-\ufa29"
+    r"\U00020000-\U0002a6df\U0002a700-\U0002b81d\U0002b820-\U0002cead"
+    r"\U0002ceb0-\U0002ebe0\U0002ebf0-\U0002ee5d"
+    r"\U00030000-\U0003134a\U00031350-\U00033479"
+)
 # Opt-in exact language symbols. Keep the historical benchmark lexer unchanged.
 _LANGUAGE_LITERAL = r"(?:c\+\+|[cf]#)[0-9]*(?![a-z0-9_+#])"
 # Do not let a preceding compound absorb the first letter of a protected
 # language token (e.g. modern-C++, interop.C#). The same boundary rules
 # still exclude embedded identifiers such as foo_c++ and C++ish.
 _TECH_PART = re.compile(
-    rf"[{_HAN}]+|(?P<language>(?<![a-z0-9_]){_LANGUAGE_LITERAL})"
+    rf"(?P<han>[{_TECH_HAN}]+)|(?P<language>(?<![a-z0-9_]){_LANGUAGE_LITERAL})"
     rf"|[a-z0-9]+(?:(?![.+-]{_LANGUAGE_LITERAL})[._+-][a-z0-9]+)*"
 )
 _LANGUAGE_BASE = re.compile(r"c\+\+|[cf]#")
@@ -41,7 +53,7 @@ def tokens(s, tokenizer="legacy"):
             base = _LANGUAGE_BASE.match(t).group()
             if base != t:
                 yield base
-        elif _HAN_START.match(t):
+        elif (m.group("han") if tokenizer == "technical" else _HAN_START.match(t)):
             if len(t) == 1:
                 yield t
             else:
