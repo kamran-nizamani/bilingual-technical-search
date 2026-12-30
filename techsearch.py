@@ -86,6 +86,14 @@ def validate_unicode(value, field):
         raise ValueError(f"invalid Unicode in {field}: unpaired surrogate") from exc
 
 
+def validate_document(doc):
+    for field in ("id", "title", "text", "english"):
+        value = getattr(doc, field)
+        if field != "english" and (not isinstance(value, str) or not value.strip()):
+            raise ValueError(f"{field} must be a nonblank string")
+        validate_unicode(value, field)
+
+
 def documents(path):
     seen = set()
     with Path(path).open(encoding="utf-8") as f:
@@ -94,11 +102,8 @@ def documents(path):
                 raw = json.loads(line, object_pairs_hook=unique_fields)
                 if not isinstance(raw, dict) or not {"id", "title", "text"} <= raw.keys() or raw.keys() - {"id","title","text","english"}:
                     raise ValueError("expected id, title, text, and optionally english")
-                if any(not isinstance(v, str) for v in raw.values()) or any(not raw[k].strip() for k in ("id", "title", "text")):
-                    raise ValueError("required fields must be nonblank strings")
-                for field, value in raw.items():
-                    validate_unicode(value, field)
                 doc = Document(**raw)
+                validate_document(doc)
                 if doc.id in seen:
                     raise ValueError(f"duplicate ID {doc.id!r}")
                 seen.add(doc.id)
@@ -146,18 +151,23 @@ class Engine:
         self.docs = {}
         for doc in docs:
             # Direct API callers can bypass the JSONL loader.
-            for field in ("id", "title", "text", "english"):
-                validate_unicode(getattr(doc, field), field)
+            validate_document(doc)
             if doc.id in self.docs:
                 raise ValueError(f"duplicate ID {doc.id!r}")
             self.docs[doc.id] = doc
+        if not self.docs:
+            raise ValueError("corpus is empty")
         self.native = BM25(self.docs.values(), "native", tokenizer)
         self.translation = BM25(self.docs.values(), "translation", tokenizer)
 
     def search(self, query, mode="hybrid", k=5):
         validate_unicode(query, "query")
-        if mode not in MODES or not 1 <= k <= 100:
+        if not query.strip():
+            raise ValueError("query must be nonblank")
+        if mode not in MODES or type(k) is not int or not 1 <= k <= 100:
             raise ValueError("invalid mode or result count")
+        if mode == "translation" and not self.translation.n:
+            raise ValueError("no usable English translations in corpus")
         channels = ("native", "translation") if mode == "hybrid" else (mode,)
         ranked = {}
         for name in channels:
@@ -188,8 +198,6 @@ def main(argv=None):
         # reading/indexing the corpus, and never echo them into JSON output.
         validate_unicode(args.query, "query")
         engine = Engine(documents(args.corpus), tokenizer=args.tokenizer)
-        if args.mode == "translation" and not engine.translation.n:
-            raise ValueError("no usable English translations in corpus")
         results = engine.search(args.query, args.mode, args.k)
         print(json.dumps({"query": args.query, "mode": args.mode, "tokenizer": args.tokenizer,
                           "status": "ok" if results else "no_lexical_match",
