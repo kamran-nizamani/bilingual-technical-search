@@ -155,6 +155,59 @@ class SearchTests(unittest.TestCase):
         engine = Engine([Document("a", "first", "term"), Document("b", "second", "term")])
         self.assertEqual({d["id"] for d in engine.search("term")}, {"a", "b"})
 
+    def test_direct_engine_rejects_empty_corpus_and_blank_required_fields(self):
+        for tokenizer in ("legacy", "technical"):
+            with self.subTest(tokenizer=tokenizer, case="empty"):
+                with self.assertRaisesRegex(ValueError, "corpus is empty"):
+                    Engine(iter(()), tokenizer=tokenizer)
+            for field in ("id", "title", "text"):
+                for blank in ("", " \t"):
+                    with self.subTest(tokenizer=tokenizer, field=field, blank=repr(blank)):
+                        row = dict(id="fixture", title="term", text="term")
+                        row[field] = blank
+                        with self.assertRaisesRegex(ValueError, f"{field}.*nonblank"):
+                            Engine([Document(**row)], tokenizer=tokenizer)
+
+    def test_direct_search_distinguishes_invalid_input_from_valid_lexical_miss(self):
+        for tokenizer in ("legacy", "technical"):
+            engine = Engine([Document("fixture", "资料", "GPU")], tokenizer=tokenizer)
+            for blank in ("", " \t"):
+                with self.subTest(tokenizer=tokenizer, query=repr(blank)):
+                    with self.assertRaisesRegex(ValueError, "query must be nonblank"):
+                        engine.search(blank)
+            for k in (True, False, 1.0, 2.5, "2", None, 0, 101):
+                with self.subTest(tokenizer=tokenizer, k=k):
+                    with self.assertRaisesRegex(ValueError, "result count"):
+                        engine.search("GPU", k=k)
+            with self.subTest(tokenizer=tokenizer, mode="translation"):
+                with self.assertRaisesRegex(ValueError, "no usable English translations"):
+                    engine.search("GPU", "translation")
+            self.assertEqual(engine.search("a term not present", "native"), [])
+            self.assertEqual(engine.search("GPU", "hybrid", 1)[0]["id"], "fixture")
+            # The translation channel exists when there are usable tokens,
+            # even when a particular query has no translation match.
+            translated = Engine([Document("fixture", "资料", "GPU", "memory")],
+                                tokenizer=tokenizer)
+            self.assertEqual(translated.search("volcano", "translation"), [])
+            self.assertEqual(translated.search("memory", "translation")[0]["id"], "fixture")
+
+    def test_cli_rejects_missing_translation_but_native_hybrid_still_work(self):
+        with tempfile.TemporaryDirectory() as d:
+            loc = Path(d) / "x.jsonl"
+            loc.write_text(json.dumps(dict(id="fixture", title="资料", text="GPU")) + "\n",
+                           encoding="utf-8")
+            for mode in ("translation", "native", "hybrid"):
+                with self.subTest(mode=mode):
+                    run = subprocess.run(
+                        [sys.executable, str(HERE / "techsearch.py"), str(loc), "GPU", "--mode", mode],
+                        capture_output=True, text=True, encoding="utf-8", timeout=5)
+                    if mode == "translation":
+                        self.assertEqual((run.returncode, run.stdout), (2, ""))
+                        self.assertIn("no usable English translations", run.stderr)
+                    else:
+                        self.assertEqual(run.returncode, 0, run.stderr)
+                        self.assertEqual(json.loads(run.stdout)["results"][0]["id"], "fixture")
+
     def run_cli(self, *args):
         return subprocess.run([sys.executable, str(HERE / "techsearch.py"), str(HERE / "demo.jsonl"), *args],
                               capture_output=True, text=True, encoding="utf-8")
