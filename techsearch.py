@@ -77,6 +77,15 @@ def unique_fields(pairs):
     return result
 
 
+def validate_unicode(value, field):
+    if not isinstance(value, str):
+        raise ValueError(f"{field} must be a string")
+    try:
+        value.encode("utf-8", errors="strict")
+    except UnicodeEncodeError as exc:
+        raise ValueError(f"invalid Unicode in {field}: unpaired surrogate") from exc
+
+
 def documents(path):
     seen = set()
     with Path(path).open(encoding="utf-8") as f:
@@ -88,10 +97,7 @@ def documents(path):
                 if any(not isinstance(v, str) for v in raw.values()) or any(not raw[k].strip() for k in ("id", "title", "text")):
                     raise ValueError("required fields must be nonblank strings")
                 for field, value in raw.items():
-                    try:
-                        value.encode("utf-8", errors="strict")
-                    except UnicodeEncodeError as exc:
-                        raise ValueError(f"invalid Unicode in {field}: unpaired surrogate") from exc
+                    validate_unicode(value, field)
                 doc = Document(**raw)
                 if doc.id in seen:
                     raise ValueError(f"duplicate ID {doc.id!r}")
@@ -139,6 +145,9 @@ class Engine:
             raise ValueError("invalid tokenizer")
         self.docs = {}
         for doc in docs:
+            # Direct API callers can bypass the JSONL loader.
+            for field in ("id", "title", "text", "english"):
+                validate_unicode(getattr(doc, field), field)
             if doc.id in self.docs:
                 raise ValueError(f"duplicate ID {doc.id!r}")
             self.docs[doc.id] = doc
@@ -146,6 +155,7 @@ class Engine:
         self.translation = BM25(self.docs.values(), "translation", tokenizer)
 
     def search(self, query, mode="hybrid", k=5):
+        validate_unicode(query, "query")
         if mode not in MODES or not 1 <= k <= 100:
             raise ValueError("invalid mode or result count")
         channels = ("native", "translation") if mode == "hybrid" else (mode,)
@@ -174,6 +184,9 @@ def main(argv=None):
     if not args.query.strip():
         p.error("query must be nonblank")
     try:
+        # POSIX argv may contain surrogateescaped bytes; reject before
+        # reading/indexing the corpus, and never echo them into JSON output.
+        validate_unicode(args.query, "query")
         engine = Engine(documents(args.corpus), tokenizer=args.tokenizer)
         if args.mode == "translation" and not engine.translation.n:
             raise ValueError("no usable English translations in corpus")
