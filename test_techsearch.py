@@ -1,4 +1,5 @@
 import json
+import os
 from pathlib import Path
 import subprocess
 import sys
@@ -107,6 +108,46 @@ class SearchTests(unittest.TestCase):
                 self.assertEqual(result["id"], row["id"])
                 self.assertEqual(result["title"], row["title"])
                 self.assertIn("𠀀", result["evidence"]["native"]["matches"])
+
+    @unittest.skipUnless(os.name == "posix", "raw byte argv requires POSIX")
+    def test_cli_rejects_invalid_utf8_query_bytes_without_printing_invalid_json(self):
+        # POSIX decodes malformed argv using surrogateescape. On the old CLI
+        # these bytes were echoed unchanged into a successful JSON response.
+        for tokenizer in ("legacy", "technical"):
+            for query in (b"GPU\xff", b"absent\xff"):
+                with self.subTest(tokenizer=tokenizer, query=query):
+                    run = subprocess.run(
+                        [sys.executable, str(HERE / "techsearch.py"), str(HERE / "demo.jsonl"),
+                         query, "--tokenizer", tokenizer],
+                        capture_output=True, timeout=5,
+                        env={**os.environ, "PYTHONUTF8": "1", "PYTHONIOENCODING": "utf-8:surrogateescape"},
+                    )
+                    self.assertEqual(run.returncode, 2)
+                    self.assertEqual(run.stdout, b"")
+                    self.assertIn("invalid Unicode in query", run.stderr.decode("utf-8"))
+
+    def test_direct_engine_rejects_invalid_unicode_before_ranking(self):
+        for tokenizer in ("legacy", "technical"):
+            engine = Engine(documents(HERE / "demo.jsonl"), tokenizer=tokenizer)
+            for bad in ("\ud800", "\udfff"):
+                with self.subTest(tokenizer=tokenizer, query=repr(bad)):
+                    with self.assertRaisesRegex(ValueError, "invalid Unicode in query"):
+                        engine.search("GPU" + bad)
+                for field in ("id", "title", "text", "english"):
+                    with self.subTest(tokenizer=tokenizer, field=field, bad=repr(bad)):
+                        row = dict(id="fixture", title="GPU", text="term", english="GPU")
+                        row[field] += bad
+                        with self.assertRaisesRegex(ValueError, f"invalid Unicode in {field}"):
+                            Engine([Document(**row)], tokenizer=tokenizer)
+
+    def test_direct_engine_allows_valid_replacement_and_supplementary_characters(self):
+        doc = Document("id😀", "𠀀资料�😀", "GPU 𠀀", "GPU �")
+        for tokenizer in ("legacy", "technical"):
+            engine = Engine([doc], tokenizer=tokenizer)
+            results = engine.search("GPU�😀")
+            self.assertEqual(results[0]["id"], doc.id)
+            self.assertEqual(results[0]["title"], doc.title)
+            json.dumps(results, ensure_ascii=False).encode("utf-8", errors="strict")
 
     def test_engine_rejects_duplicate_document_ids_in_direct_api(self):
         with self.assertRaisesRegex(ValueError, "duplicate ID"):
