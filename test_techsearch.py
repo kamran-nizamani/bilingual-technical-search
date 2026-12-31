@@ -220,6 +220,33 @@ class SearchTests(unittest.TestCase):
         self.assertEqual(miss.returncode, 0, miss.stderr)
         self.assertEqual(json.loads(miss.stdout)["status"], "no_lexical_match")
 
+    def test_cli_json_preserves_unicode_on_limited_output_encodings(self):
+        # Actual subprocess pipelines may use a non-UTF-8 codec or a
+        # lossy errors handler, even when UTF-8 input is valid.
+        row = dict(id="id😀", title="数据库😀", text="GPU 数据库",
+                   english="GPU database")
+        with tempfile.TemporaryDirectory() as directory:
+            corpus = Path(directory) / "corpus.jsonl"
+            corpus.write_text(json.dumps(row, ensure_ascii=False) + "\n", encoding="utf-8")
+            for tokenizer in ("legacy", "technical"):
+                for query in ("GPU", "数据库", "不存在的😀"):
+                    args = [sys.executable, str(HERE / "techsearch.py"), str(corpus),
+                            query, "--tokenizer", tokenizer]
+                    baseline = subprocess.run(args, capture_output=True, timeout=5,
+                        env={**os.environ, "PYTHONIOENCODING": "utf-8"})
+                    self.assertEqual(baseline.returncode, 0, baseline.stderr)
+                    expected = json.loads(baseline.stdout.decode("utf-8"))
+                    self.assertIn(query, baseline.stdout.decode("utf-8"))
+                    for output in ("ascii", "cp1252", "ascii:replace",
+                                   "cp1252:ignore", "ascii:backslashreplace"):
+                        with self.subTest(tokenizer=tokenizer, query=query, output=output):
+                            result = subprocess.run(args, capture_output=True, timeout=5,
+                                env={**os.environ, "PYTHONIOENCODING": output})
+                            self.assertEqual(result.returncode, 0, result.stderr)
+                            self.assertEqual(result.stderr, b"")
+                            self.assertEqual(json.loads(result.stdout.decode(output.split(":")[0])),
+                                             expected)
+
     def test_cli_invalid_limit_exits_nonzero(self):
         bad = self.run_cli("request tracing", "-k", "0")
         self.assertEqual(bad.returncode, 2)
