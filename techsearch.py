@@ -183,6 +183,19 @@ class Engine:
 
 MODES = ("native", "translation", "hybrid")
 
+def print_json(data):
+    # Preserve readable Unicode on capable streams. On legacy Windows
+    # code pages or restricted pipes, escape JSON instead of failing or
+    # allowing a lossy stream errors handler to replace or drop evidence.
+    rendered = json.dumps(data, indent=2, ensure_ascii=False)
+    encoding = sys.stdout.encoding
+    if encoding:
+        try:
+            rendered.encode(encoding, errors="strict")
+        except UnicodeEncodeError:
+            rendered = json.dumps(data, indent=2, ensure_ascii=True)
+    print(rendered)
+
 def main(argv=None):
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("corpus", help="UTF-8 JSONL containing id, title, text, and optional english")
@@ -199,9 +212,8 @@ def main(argv=None):
         validate_unicode(args.query, "query")
         engine = Engine(documents(args.corpus), tokenizer=args.tokenizer)
         results = engine.search(args.query, args.mode, args.k)
-        print(json.dumps({"query": args.query, "mode": args.mode, "tokenizer": args.tokenizer,
-                          "status": "ok" if results else "no_lexical_match",
-                          "results": results}, indent=2, ensure_ascii=False))
+        print_json({"query": args.query, "mode": args.mode, "tokenizer": args.tokenizer,
+                    "status": "ok" if results else "no_lexical_match", "results": results})
         return 0
     except (ValueError, OSError) as exc:
         print(f"techsearch: {exc}", file=sys.stderr)
