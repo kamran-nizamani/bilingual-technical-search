@@ -38,6 +38,59 @@ For example, on a corpus that contains those language names:
 
 The output records the selected tokenizer. Default `legacy` preserves the original tokenization and the published 17-topic audit protocol. The new profile has synthetic regression coverage only; no benchmark scores were recomputed and no retrieval-quality improvement on external data is claimed.
 
+### Matched symbol stress diagnostic (synthetic, separate from the public-data audit)
+
+Reproduce the fixed comparison with `python symbol_stress.py > symbol-stress-results.json`.
+The command runs the existing local search CLI for both profiles against the same
+temporary UTF-8 corpus, and emits each query, the three ranked document IDs,
+target evidence terms and aggregate counts. No new corpus, model or network
+request is needed.
+
+The diagnostic uses 15 deliberately balanced invented documents: five language
+spellings (C, C++, C#, F, F#) crossed with three topics (exception handling,
+memory allocation, data parsing). For each target, a Chinese-framed and an
+English-framed query retain the exact language token (30 query forms per
+mode/profile, not 30 independent human judgments). Within a topic, all texts
+differ only by language name, and document IDs rotate across topics to make tie
+breaking visible. The design was fixed before running the comparison; BM25
+and fusion settings, document text and k=3 remain identical. The target is
+defined by topic AND language; a different topic in the same language is not
+an exact match.
+
+| Mode | Profile | Exact target top 1 /30 | MRR@3 | Wrong-language top 1 /30 | Wrong-language slots /90 | Exact symbol in target evidence /30 |
+|---|---|---:|---:|---:|---:|---:|
+| Hybrid | Legacy | 11 | 0.600000 | 18 | 57 | 12 |
+| Hybrid | Technical | 30 | 1.000000 | 0 | 30 | 30 |
+| Native | Legacy | 12 | 0.666667 | 18 | 60 | 12 |
+| Native | Technical | 30 | 1.000000 | 0 | 60 | 30 |
+| Translation | Legacy | 8 | 0.455556 | 18 | 57 | 8 |
+| Translation | Technical | 20 | 0.805556 | 0 | 30 | 30 |
+
+All conditions returned 90 result slots, so a lower wrong-language count
+is not explained by an empty result list. In hybrid mode the exact target
+moves to first place for all 30 templates, but 30 wrong-language suggestions
+remain in the 90 returned positions. Native wrong-language slots do not
+improve at all (60/90) despite improved top-1. Translation alone still ranks
+a wrong topic first for 10 queries, even though it chooses the correct language.
+The six plain topic queries (without a symbol) per mode have identical ranked
+IDs across profiles (18/18 paired controls). Exact symbol evidence means the
+target appears within k=3 and its matched terms include the normalized symbol.
+
+This is a controlled synthetic lexical diagnostic, not a relevance benchmark,
+human-validated language test, general guarantee or statistical significance
+claim. The templates intentionally favor isolating one lexical difference.
+The results do not measure external retrieval quality; neither tokenizer
+nor the earlier public-data audit was changed for this experiment. A future
+held-out task needs independently authored and checked natural queries and
+non-template document distractors.
+
+Related work: [Zeng et al., Code-Switching Information Retrieval (Findings of
+ACL 2026)](https://aclanthology.org/2026.findings-acl.636/) already evaluates
+mixed-language retrieval including code search, and its rewriting instructions
+preserve program tokens. The narrower question here is the effect of this
+particular symbol-aware lexical profile on controlled rank confusions, not
+novelty of code-switching or retaining code tokens.
+
 ## Reproduce the public-data audit
 
 These commands are optional. The first requires internet and around 235 MB of free space; the second reads the data locally.
