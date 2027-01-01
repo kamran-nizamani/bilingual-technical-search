@@ -16,6 +16,8 @@ The first query returns **queue**; the second **index**; the third **gpu**, with
 
 Use one UTF-8 JSON object per line. Required keys are unique nonblank string `id`, `title`, and `text`; optional `english` holds a pretranslated title and abstract. Duplicate JSON field names or duplicate document IDs are rejected instead of silently replacing earlier content. The direct `Engine` constructor also rejects duplicate IDs. A corpus can contain untranslated documents, which remain searchable in the native channel. The app does not translate input or call a model. Use original-language terms with `native`, English with `translation` when available, or mixed-language terms with `hybrid`. The local demo corpus is authored for this package and is not used in the real-data audit.
 
+Malformed UTF-8 is rejected with the corpus path and line number; the CLI exits 2 without a partial search report. LF, CRLF and CR line endings are supported.
+
 ## Design
 
 ```text
@@ -66,7 +68,7 @@ replace the 17-topic judged-pool audit above and the metrics are not comparable.
 | Document translation + BM25 | .237 | .2374 | .2373503353 |
 | Multilingual E5 Large Instruct | .151 | .1510 | .1510372287 |
 
-The replay rejects non-finite or out-of-range reference scores (including the aggregate) before checking the tolerance. All 220 topic-level comparisons agree to the four-decimal precision emitted by
+The replay rejects non-finite or out-of-range reference scores (including the aggregate) before checking the tolerance. Each reference-scorer invocation has a 120-second timeout; a failed or stalled invocation exits 2 with a diagnostic on stderr and no report on stdout. Missing input files or malformed reference results also exit 2. All 220 topic-level comparisons agree to the four-decimal precision emitted by
 `trec_eval`. See `reference-replay.json` for measured differences. No ranker
 or model weights were added.
 
