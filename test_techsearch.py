@@ -182,6 +182,37 @@ class SearchTests(unittest.TestCase):
                     json.dumps(row, ensure_ascii=False).encode("utf-8") for row in rows) + separator)
                 self.assertEqual(list(documents(loc)), [Document(**row) for row in rows])
 
+    def test_deeply_nested_jsonl_rejected_at_its_own_line_without_traceback(self):
+        first = b'{"id":"first","title":"valid","text":"term"}'
+        # The schema is flat regardless of a runtime's JSON recursion limit.
+        # A syntactically valid but deeply nested row must not crash the CLI.
+        nested = (
+            b"[" * 10_000 + b"0" + b"]" * 10_000,
+            b'{"id":"bad","title":"valid","text":' + b'{"x":' * 10_000
+            + b"0" + b"}" * 10_000 + b"}",
+        )
+        for index, bad in enumerate(nested):
+            with self.subTest(shape=index), tempfile.TemporaryDirectory() as d:
+                loc = Path(d) / "nested.jsonl"
+                loc.write_bytes(first + b"\n" + bad + b"\n")
+                for tokenizer in ("legacy", "technical"):
+                    with self.subTest(tokenizer=tokenizer):
+                        result = subprocess.run(
+                            [sys.executable, str(HERE / "techsearch.py"), str(loc),
+                             "term", "--tokenizer", tokenizer],
+                            capture_output=True, text=True, encoding="utf-8", timeout=5)
+                        self.assertEqual(result.returncode, 2, result.stderr)
+                        self.assertEqual(result.stdout, "")
+                        self.assertIn("nested.jsonl:2:", result.stderr)
+                        self.assertNotIn("Traceback", result.stderr)
+                records = documents(loc)
+                try:
+                    self.assertEqual(next(records).id, "first")
+                    with self.assertRaisesRegex(ValueError, r"nested\.jsonl:2:"):
+                        next(records)
+                finally:
+                    records.close()
+
     def test_engine_rejects_duplicate_document_ids_in_direct_api(self):
         with self.assertRaisesRegex(ValueError, "duplicate ID"):
             Engine(Document("same", title, "term") for title in ("first", "second"))
