@@ -71,6 +71,12 @@ def corpus(path, ids):
     return found
 
 def ndcg_at_k(order, labels, k):
+    if type(k) is not int or k <= 0:
+        raise ValueError("cutoff must be a positive integer")
+    if len(order) != len(set(order)):
+        raise ValueError("duplicate document in ranking")
+    if any(type(gain) is not int or gain not in (0, 1, 3) for gain in labels.values()):
+        raise ValueError("judgment gains must be 0, 1, or 3")
     if not any(labels.values()):
         raise ValueError("no known relevant documents")
     actual = [labels.get(i, 0) for i in order[:k]]
@@ -81,9 +87,9 @@ def ndcg_at_k(order, labels, k):
 def measurements(order, labels, k=10):
     ndcg = ndcg_at_k(order, labels, k)
     actual = [labels.get(i, 0) for i in order[:k]]
-    return {"ndcg@10": ndcg,
-            "known_recall@10": sum(gain > 0 for gain in actual)/sum(gain > 0 for gain in labels.values()),
-            "judged_positions@10": sum(i in labels for i in order[:k])/k,
+    return {f"ndcg@{k}": ndcg,
+            f"known_recall@{k}": sum(gain > 0 for gain in actual)/sum(gain > 0 for gain in labels.values()),
+            f"judged_positions@{k}": sum(i in labels for i in order[:k])/k,
             "top1_known_relevant": float(bool(actual and actual[0])),
             "returned_any": float(bool(order))}
 
