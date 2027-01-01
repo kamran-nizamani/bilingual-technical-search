@@ -96,9 +96,16 @@ def validate_document(doc):
 
 def documents(path):
     seen = set()
-    with Path(path).open(encoding="utf-8") as f:
+    # TextIO may decode multiple lines at once. Preserve malformed bytes
+    # until their own line is reached so errors identify the actual row,
+    # retaining universal newline handling without accepting lossy text.
+    with Path(path).open(encoding="utf-8", errors="surrogateescape") as f:
         for number, line in enumerate(f, 1):
             try:
+                try:
+                    line.encode("utf-8", errors="strict")
+                except UnicodeEncodeError as exc:
+                    raise ValueError("invalid UTF-8") from exc
                 raw = json.loads(line, object_pairs_hook=unique_fields)
                 if not isinstance(raw, dict) or not {"id", "title", "text"} <= raw.keys() or raw.keys() - {"id","title","text","english"}:
                     raise ValueError("expected id, title, text, and optionally english")

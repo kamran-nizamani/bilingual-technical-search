@@ -1,6 +1,9 @@
 """Negative controls for the pinned-run reference replay protocol."""
 from pathlib import Path
 import subprocess
+import sys
+import tempfile
+import os
 import unittest
 from unittest.mock import patch
 
@@ -49,6 +52,52 @@ class ReferenceReplayTests(unittest.TestCase):
     def test_finite_incorrect_oracle_still_fails_comparison(self):
         with self.assertRaisesRegex(ValueError, "differs beyond oracle"):
             self.replay_fixture(topic_one="0.9000")
+
+    @unittest.skipUnless(os.name == "posix", "fixture executable uses a POSIX shebang")
+    def test_actual_stalled_oracle_is_bounded(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            oracle = Path(tmp) / "oracle"
+            oracle.write_text(
+                "#!" + sys.executable + "\n"
+                "import time\n"
+                "time.sleep(0.5)\n"
+                "print('ndcg_cut_20 1 1.0000\\nndcg_cut_20 all 1.0000')\n",
+                encoding="utf-8",
+            )
+            oracle.chmod(0o700)
+            with (patch.object(replay_reference, "RUNS", {"fixture.trec": ("fixture", "1.000")}),
+                  patch.object(replay_reference, "require_digest"),
+                  patch.object(replay_reference, "load_labels", return_value={"1": {"hit": 3}}),
+                  patch.object(replay_reference, "load_rankings", return_value={"1": ["hit"]}),
+                  patch.object(replay_reference, "REFERENCE_TIMEOUT_SECONDS", 0.05, create=True),
+                  self.assertRaisesRegex(ValueError, "timed out")):
+                replay_reference.replay(Path(tmp), oracle)
+
+    def test_failed_oracle_returns_contextual_error(self):
+        with (patch.object(replay_reference, "RUNS", {"fixture.trec": ("fixture", "1.000")}),
+              patch.object(replay_reference, "require_digest"),
+              patch.object(replay_reference, "load_labels", return_value={"1": {"hit": 3}}),
+              patch.object(replay_reference, "load_rankings", return_value={"1": ["hit"]})):
+            for error, message in (
+                (subprocess.CalledProcessError(7, ["oracle"]), "exit 7"),
+                (FileNotFoundError("oracle missing"), "could not start"),
+            ):
+                with (self.subTest(error=error),
+                      patch.object(replay_reference.subprocess, "run", side_effect=error),
+                      self.assertRaisesRegex(ValueError, message)):
+                    replay_reference.replay(Path("fixture"), Path("oracle"))
+
+    def test_cli_missing_inputs_fails_cleanly(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            completed = subprocess.run(
+                [sys.executable, str(Path(replay_reference.__file__)),
+                 str(Path(tmp) / "missing"), "--trec-eval", str(Path(tmp) / "oracle")],
+                capture_output=True, text=True, timeout=5,
+            )
+        self.assertEqual(completed.returncode, 2)
+        self.assertEqual(completed.stdout, "")
+        self.assertIn("replay_reference:", completed.stderr)
+        self.assertNotIn("Traceback", completed.stderr)
 
 
 if __name__ == "__main__":
