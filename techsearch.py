@@ -106,7 +106,10 @@ def documents(path):
                     line.encode("utf-8", errors="strict")
                 except UnicodeEncodeError as exc:
                     raise ValueError("invalid UTF-8") from exc
-                raw = json.loads(line, object_pairs_hook=unique_fields)
+                try:
+                    raw = json.loads(line, object_pairs_hook=unique_fields)
+                except RecursionError as exc:
+                    raise ValueError("JSON nesting too deep for a flat corpus record") from exc
                 if not isinstance(raw, dict) or not {"id", "title", "text"} <= raw.keys() or raw.keys() - {"id","title","text","english"}:
                     raise ValueError("expected id, title, text, and optionally english")
                 doc = Document(**raw)
