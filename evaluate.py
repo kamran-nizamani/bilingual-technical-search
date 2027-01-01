@@ -101,7 +101,10 @@ def run(root):
     ids = set().union(*(q.keys() for q in labels.values()))
     native = corpus(root / "csl.jsonl.gz", ids)
     translated = corpus(root / "csl.gt.063023.jsonl.gz", ids)
-    engine = Engine(Document(i, *native[i], " ".join(translated[i])) for i in sorted(ids))
+    # Keep the published audit on its original tokenization even if the CLI
+    # gains new search profiles.
+    engine = Engine((Document(i, *native[i], " ".join(translated[i])) for i in sorted(ids)),
+                    tokenizer="legacy")
     rows = {}
     for mode in (*MODES, "native_human_query_translation"):
         current = {}
